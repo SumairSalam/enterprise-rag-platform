@@ -1,3 +1,5 @@
+
+import hashlib
 from pathlib import Path
 
 from src.loader import load_pdf
@@ -9,15 +11,26 @@ from src.generation import generate_answer
 
 PDF_PATH = Path("data") / "aws_rag_guide.pdf"
 
-def build_rag_pipeline(pdf_path: str | Path = PDF_PATH):
-    # Load the PDF
-    documents = load_pdf(str(pdf_path)) 
 
-    # Split PDF into chunks
+def build_rag_pipeline(pdf_path: str | Path = PDF_PATH):
+    pdf_path = Path(pdf_path)
+
+    # Generate a unique ID for the PDF
+    document_id = hashlib.sha256(
+        pdf_path.read_bytes()
+    ).hexdigest()
+
+    # Load PDF
+    documents = load_pdf(str(pdf_path))
+
+    # Split into chunks
     chunks = split_documents(documents)
 
-    # Create vector store
-    vector_store = create_vector_store(chunks)
+    # Create or load persistent FAISS index
+    vector_store = create_vector_store(
+        chunks,
+        document_id
+    )
 
     # Create retriever
     retriever = create_retriever(vector_store)
@@ -26,10 +39,8 @@ def build_rag_pipeline(pdf_path: str | Path = PDF_PATH):
 
 
 def ask_question(question, retriever):
-    # Retrieve relevant chunks
     documents = retriever.invoke(question)
 
-    # Send retrieved chunks to the local LLM
     answer = generate_answer(
         question=question,
         documents=documents
