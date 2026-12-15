@@ -4,6 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.context import get_page_number
 from src.rag_pipeline import ask_question, build_rag_pipeline
 
 
@@ -34,7 +35,7 @@ def get_sources(documents):
     for document in documents:
         source_path = document.metadata.get("source", "Unknown source")
         source = Path(source_path).name
-        page = document.metadata.get("page", "Unknown page")
+        page = get_page_number(document)
         source_label = f"{source} (page {page})"
 
         if source_label not in seen:

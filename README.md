@@ -1,23 +1,20 @@
 # Enterprise RAG Platform
 
-A learning project that answers questions about an AWS Prescriptive Guidance PDF
-using Retrieval-Augmented Generation (RAG). The current implementation runs
+A learning project that answers questions about a PDF (the bundled AWS
+Prescriptive Guidance document, or one you upload) using Retrieval-Augmented Generation (RAG). The current implementation runs
 locally: FAISS retrieves relevant text chunks, and Ollama generates an answer
 using those chunks as context.
 
 ## What the project does
 
-1. Loads `data/aws_rag_guide.pdf`, one PDF page per document.
+1. Loads the uploaded PDF, or `data/aws_rag_guide.pdf` by default, one PDF page per document.
 2. Splits pages into overlapping text chunks.
-3. Embeds each chunk and indexes the vectors in a FAISS vector store.
+3. Embeds each chunk and saves the vectors in a FAISS index under
+   `storage/faiss/`, which is reused the next time the same PDF is opened.
 4. Retrieves the four most relevant chunks for a question.
 5. Formats the retrieved text and its source metadata as context.
 6. Sends the question and context to the local Ollama model.
 7. Shows the answer and source pages in a Streamlit chat interface.
-
-The project also includes a BM25 keyword retriever that can be combined with
-semantic search. The main RAG pipeline currently uses the standard FAISS
-retriever, not the hybrid retriever.
 
 ## Requirements
 
@@ -40,9 +37,9 @@ python -m streamlit run app.py
 
 Open the local URL printed by Streamlit in your browser. The app builds its
 retriever on the first question and caches it while the Streamlit process is
-running. Restarting the app rebuilds the in-memory FAISS index. The current app
-uses the included PDF; document uploads and persistent indexing are not yet
-implemented.
+running. FAISS indexes are saved in `storage/faiss/`, so they survive restarts.
+Delete that folder after changing the chunking settings or the embedding model;
+otherwise the old index is reused.
 
 If PowerShell blocks virtual-environment activation, allow it only for the
 current terminal process:
@@ -56,12 +53,31 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 
 ```powershell
 python -m src.test_retrieval
-python -m src.test_hybrid_retrieval
 python -m src.test_rag
 ```
 
 These modules print example results; they are demos rather than automated tests
 with pass/fail assertions.
+
+## Run the tests
+
+```powershell
+python -m pip install pytest
+python -m pytest tests
+```
+
+## Run with Docker
+
+Ollama must be running on the host with `llama3.2:3b` pulled.
+
+```powershell
+docker build -t enterprise-rag:v1 .
+docker compose up -d
+```
+
+Open <http://localhost:8501>. Saved indexes are kept in the `rag_storage` volume.
+The container finds Ollama through the `OLLAMA_BASE_URL` environment variable,
+which defaults to `http://localhost:11434` outside Docker.
 
 ## Module guide
 
@@ -71,9 +87,8 @@ with pass/fail assertions.
 | `src/loader.py` | Load PDF pages and their metadata |
 | `src/splitter.py` | Split page documents into overlapping chunks |
 | `src/embeddings.py` | Create the sentence-transformer embedding model |
-| `src/vectorstore.py` | Build a FAISS index from chunks and embeddings |
+| `src/vectorstore.py` | Create a FAISS index, or load a saved one |
 | `src/retriever.py` | Configure semantic search over the FAISS index |
-| `src/hybrid_retriever.py` | Combine semantic results with BM25 keyword results |
 | `src/rag_pipeline.py` | Build the retriever and coordinate question answering |
 | `src/context.py` | Format retrieved chunks and source metadata for the prompt |
 | `src/prompts.py` | Define instructions that ground answers in retrieved context |
@@ -83,8 +98,8 @@ with pass/fail assertions.
 ## Current scope and next steps
 
 This is a local learning prototype, not an AWS deployment. A deployment-ready
-version still needs document uploads, persistent storage, application
-configuration, automated tests, and authentication. A possible AWS path is S3
+version still needs broader application configuration, wider test coverage, and
+authentication. A possible AWS path is S3
 for PDF storage, Amazon Bedrock for generation, persistent vector search such as
 OpenSearch Serverless, and a container deployment on ECS Fargate with IAM
 permissions, HTTPS, monitoring, and access control.

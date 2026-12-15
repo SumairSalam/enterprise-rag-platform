@@ -1,39 +1,20 @@
-# from src.loader import load_pdf
-# from src.splitter import split_documents
-# from src.vectorstore import create_vector_store
-# from src.retriever import create_retriever
+from src.context import get_page_number
+from src.rag_pipeline import build_rag_pipeline
 
 
-# documents = load_pdf("data\aws_rag_guide.pdf")
-from pathlib import Path
+def main():
+    retriever = build_rag_pipeline()
 
-from src.loader import load_pdf
-from src.splitter import split_documents
-from src.vectorstore import create_vector_store
-from src.retriever import create_retriever
+    query = "What are the main challenges discussed?"
 
+    results = retriever.invoke(query)
 
-documents = load_pdf(str(Path("data") / "aws_rag_guide.pdf"))
-
-chunks = split_documents(documents)
-
-vector_store = create_vector_store(chunks)
-
-retriever = create_retriever(vector_store)
+    for i, document in enumerate(results, start=1):
+        print(f"\n--- RESULT {i} (page {get_page_number(document)}) ---")
+        print(document.page_content)
+        print("\nMetadata:")
+        print(document.metadata)
 
 
-query = "What are the main challenges discussed?"
-
-
-results = retriever.invoke(query)
-
-
-for i, document in enumerate(results):
-
-    print(f"\n--- RESULT {i + 1} ---")
-
-    print(document.page_content)
-
-    print("\nMetadata:")
-
-    print(document.metadata)
+if __name__ == "__main__":
+    main()
