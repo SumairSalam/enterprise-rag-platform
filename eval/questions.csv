@@ -1,0 +1,31 @@
+question,pages
+What are the four steps of the RAG process?,8;9
+What are embeddings?,8
+Do fine-tuned models provide a reference to the source in their responses?,11
+How quickly can RAG incorporate the latest documents?,12
+What are common use cases for RAG?,13
+Which two APIs does Amazon Bedrock support for RAG?,15
+Which vector database can Amazon Bedrock create automatically for a knowledge base?,18
+How can Amazon Q Business handle scanned documents?,20
+How does SageMaker AI Canvas provide RAG functionality?,21
+Which services can be used to build a custom retrieval layer on AWS?,24
+Which libraries does OpenSearch Service use for k-NN search?,26
+Which indexing algorithms does Amazon MemoryDB support?,28
+How many queries per second can MemoryDB handle?,29
+How is Pinecone billed?,31
+Can you choose the LLM when using Amazon Q Business?,36
+What options exist for getting answers from unstructured company data?,6
+When does it make sense to give one document straight to the model?,7
+How is user access usually controlled in the AWS Cloud?,10
+Is RAG a good choice for summarizing whole documents?,12
+What is the downside of fully managed RAG services?,14
+How do you keep the data in a Bedrock knowledge base up to date?,16
+Can a Bedrock knowledge base connect to SharePoint?,17
+How can Amazon Q Business use data from a source it has no connector for?,19
+Why would you build your own RAG architecture instead of a managed one?,23
+What can coordinate the flow between the user and Amazon Kendra and the LLM?,25
+What type of database is Amazon Neptune Analytics?,27
+What extra search features does Pinecone offer?,32
+Which vector database can store both text and images?,33
+Which companies provide the models in Amazon Bedrock?,34
+How do you decide when more than one RAG option would work?,35
