@@ -32,6 +32,9 @@ python -m src.loader                  # page and chunk counts, first chunk
 python -m src.test_rag                # full pipeline, needs Ollama
 python -m src.test_retrieval          # retrieval only
 
+# Retrieval evaluation: 30 questions with known answer pages
+python -m eval.retrieval
+
 # Docker: compose.yaml has no build section, so build the image first
 docker build -t enterprise-rag:v1 .
 docker compose up -d
@@ -50,7 +53,7 @@ app.py (Streamlit UI)
   |           loader.load_pdf                 -> one Document per page
   |           splitter.split_documents        -> chunks
   |           vectorstore.create_vector_store -> load or create storage/faiss/<document_id>/
-  |           retriever.create_retriever      -> top-4 similarity retriever
+  |           retriever.create_retriever      -> HybridRetriever: FAISS + BM25, fused, top 4
   |
   `-- rag_pipeline.ask_question(question, retriever) -> (answer, documents)
         retriever.invoke
@@ -68,13 +71,14 @@ app.py (Streamlit UI)
 | `src/splitter.py` | `split_documents(documents)` using `RecursiveCharacterTextSplitter` |
 | `src/embeddings.py` | `get_embedding_model()` using `HuggingFaceEmbeddings` |
 | `src/vectorstore.py` | `create_vector_store(chunks, document_id)`: loads a saved FAISS index or creates and saves one |
-| `src/retriever.py` | `create_retriever(vector_store)` |
+| `src/retriever.py` | `HybridRetriever` and `create_retriever(vector_store, chunks)`: semantic and BM25 rankings merged with reciprocal rank fusion |
 | `src/context.py` | `get_page_number(document)`: 1-based page for display. `format_context(documents)`: numbered `[Document i]` blocks with source, page and text |
 | `src/prompts.py` | `RAG_PROMPT`: answer only from context, with a fixed refusal sentence otherwise |
 | `src/llm.py` | `get_llm()` using `ChatOllama` |
 | `src/generation.py` | `generate_answer(question, documents)`: runs `RAG_PROMPT \| llm`, returns the text |
 | `src/test_rag.py`, `src/test_retrieval.py` | Demo scripts, not tests despite their names |
 | `tests/test_rag_pipeline.py` | The real unit tests; they monkeypatch names on `src.rag_pipeline` |
+| `eval/retrieval.py`, `eval/questions.csv` | Retrieval evaluation: 30 questions, each with its 1-based answer pages |
 
 ### Settings (hardcoded where listed)
 
@@ -82,7 +86,8 @@ app.py (Streamlit UI)
 | --- | --- | --- |
 | Chunk size / overlap | 800 / 150 characters | `src/splitter.py` |
 | Embedding model | `sentence-transformers/all-MiniLM-L6-v2` (384 dimensions) | `src/embeddings.py` |
-| Retrieved chunks | `k=4`, no score threshold | `src/retriever.py` |
+| Retrieval | Hybrid: top 20 from FAISS and from BM25, fused with RRF (`rrf_k=60`), `k=4` returned, no score threshold | `src/retriever.py` |
+| Retrieval score | 77% correct page first, 97% in top 4 (semantic-only was 33% / 83%) | `python -m eval.retrieval` |
 | LLM | `llama3.2:3b`, temperature 0 | `src/llm.py` |
 | Default PDF | `data/aws_rag_guide.pdf` (38 pages, 108 chunks) | `src/rag_pipeline.py`, and `app.py` for display |
 | Index location | `storage/faiss/<sha256 of PDF>/` with `index.faiss` (`IndexFlatL2`) and `index.pkl` | `src/vectorstore.py` |
@@ -101,6 +106,8 @@ Environment variables:
 - **Index files are pickles.** `FAISS.load_local` runs with `allow_dangerous_deserialization=True`, so never load index files from an untrusted source.
 - **Uploads are temporary files.** The PDF is deleted once its index is built; only the index persists.
 - **Questions are independent.** Chat history is displayed but not sent to the LLM, so follow-up questions have no context. Switching PDFs clears the chat.
+- **The BM25 index is rebuilt in memory** from the chunks each time the pipeline is built; only FAISS is saved to disk.
+- **Measure retrieval changes.** Run `python -m eval.retrieval` before and after changing chunking, embeddings or retrieval. Don't edit the questions to fit results.
 - **Page metadata is zero-based.** `PyPDFLoader` stores `page` from 0. Display it through `context.get_page_number`, not directly; `page_label` holds the printed label.
 - **First run needs internet** to download the embedding model from Hugging Face.
 
@@ -116,19 +123,9 @@ Environment variables:
 Checked 2026-12-15. Remove entries as they are fixed.
 
 1. **PDFs without extractable text** (such as scans) are not handled: there is no OCR and no check for empty chunks. Missing Ollama is not handled in the UI either.
-2. **Dependencies are unpinned**, and local Python (3.13) differs from Docker (3.11). `rank-bm25` is unused. `langchain-community`, which provides `PyPDFLoader` and `FAISS`, is being sunset upstream.
-3. **Repository clutter.** Two `src/__pycache__/*.pyc` files are tracked despite `.gitignore`.
-
-### The missing hybrid retriever
-
-`HybridRetriever` (FAISS plus BM25 keyword search) was never committed to `main`. A copy survives in a local editor checkpoint, which is not on the remote and may be pruned:
-
-```powershell
-git show 3a2627c:src/hybrid_retriever.py
-git show 3a2627c:src/test_hybrid_retrieval.py
-```
-
-If restoring it, fix the merge: it lists semantic results first and then cuts to `final_k=4`, so with the default `semantic_k=4` keyword results are almost always dropped. Use rank fusion or interleaving. The demo script also needs the `document_id` argument.
+2. **Dependencies are unpinned**, and local Python (3.13) differs from Docker (3.11). `langchain-community`, which provides `PyPDFLoader` and `FAISS`, is being sunset upstream.
+3. **Keyword search favours the table of contents.** Page 3 lists every service name, so it can appear as a source. Skipping pages before the introduction is a possible fix; check it with the evaluation.
+4. **Repository clutter.** Two `src/__pycache__/*.pyc` files are tracked despite `.gitignore`.
 
 ## Conventions
 

@@ -32,8 +32,8 @@ def build_rag_pipeline(pdf_path: str | Path = PDF_PATH):
         document_id
     )
 
-    # Create retriever
-    retriever = create_retriever(vector_store)
+    # Create hybrid (semantic + keyword) retriever
+    retriever = create_retriever(vector_store, chunks)
 
     return retriever
 

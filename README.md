@@ -2,7 +2,7 @@
 
 A learning project that answers questions about a PDF (the bundled AWS
 Prescriptive Guidance document, or one you upload) using Retrieval-Augmented Generation (RAG). The current implementation runs
-locally: FAISS retrieves relevant text chunks, and Ollama generates an answer
+locally: hybrid search (FAISS plus BM25 keywords) retrieves relevant text chunks, and Ollama generates an answer
 using those chunks as context.
 
 ## What the project does
@@ -11,7 +11,8 @@ using those chunks as context.
 2. Splits pages into overlapping text chunks.
 3. Embeds each chunk and saves the vectors in a FAISS index under
    `storage/faiss/`, which is reused the next time the same PDF is opened.
-4. Retrieves the four most relevant chunks for a question.
+4. Retrieves the four most relevant chunks for a question by combining semantic
+   search (FAISS) with keyword search (BM25) using reciprocal rank fusion.
 5. Formats the retrieved text and its source metadata as context.
 6. Sends the question and context to the local Ollama model.
 7. Shows the answer and source pages in a Streamlit chat interface.
@@ -53,11 +54,25 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 
 ```powershell
 python -m src.test_retrieval
+python -m eval.retrieval
 python -m src.test_rag
 ```
 
 These modules print example results; they are demos rather than automated tests
 with pass/fail assertions.
+
+## Retrieval evaluation
+
+`eval/questions.csv` holds 30 questions about the bundled guide, each with the
+page that answers it. `python -m eval.retrieval` measures how often the search
+returns that page.
+
+| Search | Correct page first | Correct page in top 4 |
+| --- | --- | --- |
+| Semantic only (FAISS) | 10/30 (33%) | 25/30 (83%) |
+| Hybrid (FAISS + BM25, current) | 23/30 (77%) | 29/30 (97%) |
+
+30 questions is a small test set, so treat small differences with caution.
 
 ## Run the tests
 
@@ -88,7 +103,7 @@ which defaults to `http://localhost:11434` outside Docker.
 | `src/splitter.py` | Split page documents into overlapping chunks |
 | `src/embeddings.py` | Create the sentence-transformer embedding model |
 | `src/vectorstore.py` | Create a FAISS index, or load a saved one |
-| `src/retriever.py` | Configure semantic search over the FAISS index |
+| `src/retriever.py` | Hybrid search: merge FAISS and BM25 rankings |
 | `src/rag_pipeline.py` | Build the retriever and coordinate question answering |
 | `src/context.py` | Format retrieved chunks and source metadata for the prompt |
 | `src/prompts.py` | Define instructions that ground answers in retrieved context |
