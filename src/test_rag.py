@@ -1,3 +1,4 @@
+from src.context import get_page_number
 from src.rag_pipeline import build_rag_pipeline, ask_question
 
 
@@ -22,7 +23,7 @@ def main():
         print(
             doc.metadata.get("source"),
             "- Page",
-            doc.metadata.get("page")
+            get_page_number(doc)
         )
 
 
