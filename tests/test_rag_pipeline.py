@@ -1,7 +1,10 @@
 import hashlib
 
+import pytest
+
 from src import rag_pipeline
 from src.context import format_context, get_page_number
+from src.retriever import HybridRetriever
 
 
 def test_build_pipeline_uses_supplied_pdf(monkeypatch, tmp_path):
@@ -27,8 +30,8 @@ def test_build_pipeline_uses_supplied_pdf(monkeypatch, tmp_path):
         calls.append(("create_vector_store", received_chunks, received_id))
         return vector_store
 
-    def fake_create_retriever(received_store):
-        calls.append(("create_retriever", received_store))
+    def fake_create_retriever(received_store, received_chunks):
+        calls.append(("create_retriever", received_store, received_chunks))
         return retriever
 
     monkeypatch.setattr(rag_pipeline, "load_pdf", fake_load_pdf)
@@ -47,7 +50,7 @@ def test_build_pipeline_uses_supplied_pdf(monkeypatch, tmp_path):
         ("load_pdf", str(pdf_path)),
         ("split_documents", documents),
         ("create_vector_store", chunks, document_id),
-        ("create_retriever", vector_store),
+        ("create_retriever", vector_store, chunks),
     ]
 
 
@@ -91,3 +94,43 @@ def test_page_numbers_are_one_based():
 
 def test_missing_page_number():
     assert get_page_number(FakeDocument({})) == "Unknown page"
+
+
+class Chunk:
+    def __init__(self, text, page):
+        self.page_content = text
+        self.metadata = {"source": "sample.pdf", "page": page}
+
+
+class FakeVectorStore:
+    def __init__(self, ranking):
+        self.ranking = ranking
+
+    def similarity_search(self, query, k):
+        return self.ranking[:k]
+
+
+def test_hybrid_retriever_ranks_chunks_found_by_both_searches_first():
+    pinecone = Chunk("pinecone is billed by multiplying the pod price", 30)
+    summary = Chunk("this guide describes vector databases", 36)
+    kendra = Chunk("amazon kendra is an intelligent search service", 23)
+    chunks = [pinecone, summary, kendra]
+
+    # Semantic search ranks the summary first and Pinecone second.
+    store = FakeVectorStore([summary, pinecone, kendra])
+    retriever = HybridRetriever(store, chunks, k=2)
+
+    # Keyword search ranks Pinecone first, so it wins after fusion.
+    assert retriever.invoke("How is Pinecone billed?") == [pinecone, summary]
+
+
+def test_hybrid_retriever_returns_each_chunk_once():
+    chunk = Chunk("only chunk", 0)
+    retriever = HybridRetriever(FakeVectorStore([chunk]), [chunk])
+
+    assert retriever.invoke("only chunk") == [chunk]
+
+
+def test_hybrid_retriever_rejects_a_pdf_without_text():
+    with pytest.raises(ValueError):
+        HybridRetriever(FakeVectorStore([]), [])
