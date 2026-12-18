@@ -125,7 +125,6 @@ Checked 2026-12-15. Remove entries as they are fixed.
 1. **PDFs without extractable text** (such as scans) are not handled: there is no OCR and no check for empty chunks. Missing Ollama is not handled in the UI either.
 2. **Dependencies are unpinned**, and local Python (3.13) differs from Docker (3.11). `langchain-community`, which provides `PyPDFLoader` and `FAISS`, is being sunset upstream.
 3. **Keyword search favours the table of contents.** Page 3 lists every service name, so it can appear as a source. Skipping pages before the introduction is a possible fix; check it with the evaluation.
-4. **Repository clutter.** Two `src/__pycache__/*.pyc` files are tracked despite `.gitignore`.
 
 ## Conventions
 
